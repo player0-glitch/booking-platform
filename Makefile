@@ -11,12 +11,16 @@ debug:
 all: build test 
 
 # consider threading this
+# build:
+# 	@echo "Building appllication..."
+# 	@make api
+# 	@make worker
+# 	@make frontend
+# 	@make redis
 build:
-	@echo "Building appllication..."
-	@make api
-	@make worker
-	@make frontend
-	@make redis
+	@echo "Building API binary..."
+	go build -o ./tmp/api/main cmd/api/main.go
+	@echo "Building Worker binary..."
 
 setup:
 	go mod download

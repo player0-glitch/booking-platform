@@ -24,7 +24,7 @@ CREATE TABLE IF NOT EXISTS booking_allocations(
     resource_id UUID NOT NULL REFERENCES resources (id),
     blocked_from TIMESTAMPTZ NOT NULL,
     blocked_until TIMESTAMPTZ NOT NULL,
-    exclusive boolean NOT NULL,
+    EXCLUSIVE BOOLEAN NOT NULL,
     quantity INT NOT NULL DEFAULT 1
         CHECK (quantity >= 1),
     status TEXT NOT NULL 

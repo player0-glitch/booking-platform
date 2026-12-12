@@ -2,16 +2,14 @@
 package authentication
 
 import (
-	"net/http"
-
 	json "booking-platform/internal/core/json"
-	"booking-platform/internal/sessions"
+	"net/http"
 
 	gorillaSessions "github.com/gorilla/sessions"
 )
 
 type handlerSessionInterface interface {
-	Rotate(w http.ResponseWriter, r *http.Request) (*gorillaSessions.Session, error)
+	Rotate(w http.ResponseWriter, r *http.Request, data string) (*gorillaSessions.Session, error)
 	Clear(w http.ResponseWriter, r *http.Request) error
 }
 
@@ -60,14 +58,13 @@ func (h *Handler) Login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// TODO: this should eventually be in a database transaction. This needs to be atomic
-	session, err := h.sess.Rotate(w, r)
+	session, err := h.sess.Rotate(w, r, token)
 	if err != nil {
 		http.Error(w, "session failed to be created or rotated", http.StatusInternalServerError)
 		return
 	}
-	session.Values[sessions.JWTToken] = token
 	// deleting a session
-	delete(session.Values, sessions.SessionType)
+	// delete(session.Values, sessions.SessionType)
 
 	res.Token = token
 	res.Session = session
@@ -113,7 +110,7 @@ type emailRequest struct {
 // @Router 		/authentication/password/reset [post]
 func (h *Handler) RequestPasswordReset(w http.ResponseWriter, r *http.Request) {
 	var req emailRequest
-	err := json.Reader(r, req)
+	err := json.Reader(r, &req)
 	if err != nil {
 		json.WriteError(w, http.StatusBadRequest, err.Error())
 		return
@@ -148,7 +145,7 @@ type passwordResetRequest struct {
 func (h *Handler) ResetPassword(w http.ResponseWriter, r *http.Request) {
 	var req passwordResetRequest
 
-	errJSONDecoder := json.Reader(r, req)
+	errJSONDecoder := json.Reader(r, &req)
 	if errJSONDecoder != nil {
 		// Sends a default status 400
 		json.RequestErrorHandler(w, errJSONDecoder)

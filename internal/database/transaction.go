@@ -23,9 +23,10 @@ func NewGormTransactor(db *gorm.DB) TransactorInterface {
 	return gormTransactor{db: db}
 }
 
-// Transaction starts a GORM database transaction and inject gorm.DB into it
+// Transaction starts a GORM database transaction and inject
+// gorm.DB into it with the caller's context
 func (t gormTransactor) Transaction(ctx context.Context, fn func(ctx context.Context) error) error {
-	return t.db.Transaction(func(tx *gorm.DB) error {
+	return t.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		// Store the *gorm.DB transaction into the context
 		txCtx := context.WithValue(ctx, txKey, tx)
 		return fn(txCtx)
@@ -37,7 +38,7 @@ func DBFromTransaction(ctx context.Context, defaultDB *gorm.DB) *gorm.DB {
 	tx, ok := ctx.Value(txKey).(*gorm.DB)
 	if ok {
 		// If transation is found, run db within it
-		return tx
+		return tx.WithContext(ctx) //attach the caller's ctx
 	}
-	return defaultDB // fallback to the default db we were already using
+	return defaultDB.WithContext(ctx) // fallback to the default db we were already using
 }

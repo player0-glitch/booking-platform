@@ -8,8 +8,11 @@ import (
 	"booking-platform/internal/database"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgconn"
 	"gorm.io/gorm"
 )
+
+var pgErr *pgconn.PgError
 
 type Repository struct {
 	db *gorm.DB
@@ -45,14 +48,14 @@ func (r *Repository) HasPermissions(
 		Where("p.permission_key = ?", permissionKey).
 		Where("urg.revoked_at IS NULL").
 		Where("(urg.expires_at IS NULL OR urg.expires_at > ?", time.Now()).
-		Where("r.delete_at IS NULL").
-		Where("u.delete_at IS NULL").
+		Where("r.deleted_at IS NULL").
+		Where("u.deleted_at IS NULL").
 		Where("u.account_status = ? ", "registered")
 
 	if organisationID == nil {
 		dbQuery = dbQuery.Where("urg.organisation_id IS NULL")
 	} else {
-		dbQuery = dbQuery.Where("(urg.organisation_id IS NULL OR urg.organisation_id)",
+		dbQuery = dbQuery.Where("(urg.organisation_id IS NULL OR urg.organisation_id = ?)",
 			*organisationID)
 	}
 
@@ -82,7 +85,7 @@ func (r *Repository) CheckUserRegistration(ctx context.Context,
 	}
 	db := database.DBFromTransaction(ctx, r.db)
 	err := db.Table("users").Select("id, account_status").
-		Where("id = ? AND delete_at IS NULL", userID).
+		Where("id = ? AND deleted_at IS NULL", userID).
 		Take(&user).Error
 	if err != nil {
 		return err
@@ -96,9 +99,13 @@ func (r *Repository) CheckUserRegistration(ctx context.Context,
 func (r *Repository) GetRoleByID(ctx context.Context, roleID int32) (*Role, error) {
 	var role Role
 	db := database.DBFromTransaction(ctx, r.db)
-	result := db.Where("id = ? AND delete_at IS NULL", roleID).
+	result := db.Where("id = ? AND deleted_at IS NULL", roleID).
 		Take(&role)
-	return &role, result.Error
+
+	if result.Error != nil {
+		return nil, result.Error
+	}
+	return &role, nil
 }
 
 func (r *Repository) PreventDuplicateActiveGrants(
@@ -106,15 +113,42 @@ func (r *Repository) PreventDuplicateActiveGrants(
 ) error {
 	var existing int64
 	db := database.DBFromTransaction(ctx, r.db)
-	query := db.Model(&RoleGrant{}).Where("user_id = ? AND role_id = ?",
-		userID, roleID).Where("revoked_at IS NULL").
-		Where("(expires_at IS NULL OR expires_at > ? )", time.Now())
+	//expired grants can still be unrevoked. Mark expired matching grants as revoked
+	// before  looking for duplicates that are not expired
+	updateQuery := db.Table("user_role_grants").
+		Where("user_id", userID).
+		Where("role_id", roleID).
+		Where("revoked_at IS NULL").
+		Where("expires_at IS NOT NULL").
+		Where("expires_at <= CURRENT_TIMESTAMP")
+		// Where("organisation_id IS NOT DISTINCT FROM ?", *ddorganisationID).
+		// Update("revoked_at", gorm.Expr("expires_at"))
+	if organisationID == nil {
+		updateQuery = updateQuery.Where("organisation_id IS NULL")
+	} else {
+		updateQuery = updateQuery.Where("organisation_id IS NOT DISTINCT FROM ?",
+			*organisationID)
+	}
+
+	updateResult := updateQuery.Update("revoked_at", gorm.Expr("expires_at"))
+	if updateResult.Error != nil {
+		//translate postgres error
+		return updateResult.Error
+	}
+
+	query := db.Model(&RoleGrant{}).
+		Where("user_id = ? AND role_id = ?",
+			userID, roleID).
+		Where("revoked_at IS NULL").
+		Where("(expires_at IS NULL OR expires_at > CURRENT_TIMESTAMP )")
+
 	if organisationID == nil {
 		query = query.Where("organisation_id IS NULL")
 	} else {
 		query = query.Where("organisation_id = ?", *organisationID)
 	}
 
+	//count for the existing active grants
 	if err := query.Count(&existing).Error; err != nil {
 		return err
 	}

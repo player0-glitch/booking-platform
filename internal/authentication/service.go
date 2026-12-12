@@ -22,20 +22,20 @@ var (
 )
 
 type passwordRepoInterface interface {
-	FindUserToken(ctx context.Context, email string) (uuid.UUID, error)
-	LookupToken(ctx context.Context, tokenHash string) (*PasswordReset, error)
+	FindUserID(ctx context.Context, email string) (uuid.UUID, error)
+	LookupTokenForUpdate(ctx context.Context, tokenHash string) (*PasswordReset, error)
 	DeleteEntry(ctx context.Context, tokenHash string) error
 	CreateEntry(ctx context.Context, userId uuid.UUID, hash string, expiresAt time.Time) error
 	UpdatePasswordReset(ctx context.Context, hashPassword []byte, userID uuid.UUID) error
 }
 
-type JwtTokenGenerator interface {
+type jwtTokenGenerator interface {
 	CreateNewToken(userID uuid.UUID) (string, error)
 }
 
 type Service struct {
 	userReader   UserReaderInterface // Contract that reads from the user
-	jwt          JwtTokenGenerator
+	jwt          jwtTokenGenerator
 	passwordRepo passwordRepoInterface
 	loginInfo    *concurrentLoginAttemptStore
 	transactor   database.TransactorInterface
@@ -43,7 +43,7 @@ type Service struct {
 
 func NewService(
 	UserReaderInterface UserReaderInterface,
-	jwtInterface JwtTokenGenerator,
+	jwtInterface jwtTokenGenerator,
 	/*storeManager *storeManager,*/ pr passwordRepoInterface,
 	trx database.TransactorInterface,
 ) *Service {
@@ -112,8 +112,7 @@ func (s *Service) Login(ctx context.Context, email, password string) (string, er
 
 // TODO: Eventually remove string return
 func (s *Service) RequestPasswordReset(ctx context.Context, email string) (string, error) {
-	// GUESTs cannot request to reset passwords
-	userID, err := s.passwordRepo.FindUserToken(ctx, email)
+	userID, err := s.passwordRepo.FindUserID(ctx, email)
 	if err != nil {
 		return "", fmt.Errorf("we have not send you a password reset: %v", err)
 	}
@@ -148,52 +147,38 @@ func (s *Service) ResetPassword(ctx context.Context, email, password, rawToken s
 	// Only do this if a user requested for a reset
 	info := s.loginInfo.GetOrAdd(email)
 	if !info.requiresReset {
-		return fmt.Errorf("this user did not request a password reset")
+		return errors.New("this user did not request a password reset")
 	}
 
 	// hash the plaintoken
 	hashByte := sha256.Sum256([]byte(rawToken))
 	tokenHash := hex.EncodeToString(hashByte[:])
 
-	record, err := s.passwordRepo.LookupToken(ctx, tokenHash)
-	if err != nil {
-		return errors.New("invalid token or expired token. request a new reset")
-	}
-
-	// delete expired tokens
-	if time.Now().After(record.ExpiresAt) {
-		err := s.passwordRepo.DeleteEntry(ctx, tokenHash)
-		if err == nil {
-			return errors.New("expired token deleted")
-		}
-	}
-
 	// hash new password the update user
 	hashPassword, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
 	if err != nil {
-		return fmt.Errorf("Failed To Hash Newly Requested Password")
+		return errors.New("Failed To Hash Newly Requested Password")
 	}
 
 	// update should happen in a transaction. This operation has to be atomic
-	err = s.transactor.Transaction(ctx, func(txCtx context.Context) error {
-		// Remove this user from the block list
-		s.loginInfo.Remove(email)
+	txErr := s.transactor.Transaction(ctx, func(txCtx context.Context) error {
+		record, err := s.passwordRepo.LookupTokenForUpdate(txCtx, tokenHash)
+		if err != nil {
+			return err
+		}
 		// update the user's password hash
 		err = s.passwordRepo.UpdatePasswordReset(txCtx, hashPassword, record.UserID)
 		if err != nil {
-			// triggers a rollback
 			return err
 		}
 		// delete the token from the db
-		err = s.passwordRepo.DeleteEntry(txCtx, record.TokenHash)
-		if err != nil {
-			// triggers a rollback
-			return err
-		}
-
-		return nil // automatically commit when done
+		// automatically commit when done
+		return s.passwordRepo.DeleteEntry(txCtx, record.TokenHash)
 	})
-	return nil
+
+	// Remove this user from the block list. This operation has no purpose being in the transaction
+	s.loginInfo.Remove(email)
+	return txErr
 }
 
 func checkPassword(password, hash string) bool {
@@ -204,4 +189,4 @@ func checkPassword(password, hash string) bool {
 	return true
 }
 
-var _ JwtTokenGenerator = (*jwt.Service)(nil)
+var _ jwtTokenGenerator = (*jwt.Service)(nil)

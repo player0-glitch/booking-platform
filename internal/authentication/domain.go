@@ -15,5 +15,5 @@ type PasswordReset struct {
 }
 
 func (PasswordReset) TableName() string {
-	return "password_reset"
+	return "password_resets"
 }

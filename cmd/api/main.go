@@ -86,8 +86,8 @@ func main() {
 		[]byte(sessionBlockKey),
 		database.NewGormTransactor(databaseContext.DB()),
 	)
-	sessStore := sessions.NewManager(sess, "booking_app_sess")
-	sessMiddleware := sessions.NewSessionMiddleware(sessStore)
+	sessStoreManager := sessions.NewManager(sess, "booking_app_sess")
+	sessMiddleware := sessions.NewSessionMiddleware(sessStoreManager)
 
 	fmt.Println("Registering Modules")
 
@@ -95,8 +95,10 @@ func main() {
 		UserReaderInterface: fulfillAuthUserContract(databaseContext),
 		DB:                  databaseContext.DB(),
 		JWTGenerator:        jwtSvc,
-		HandlerStoreManager: sessStore,
+		JwtTokenValidator:   jwtSvc,
+		SessionManager:      sessStoreManager,
 	})
+
 	fmt.Printf("Registered Module 1 as %s\n", authenticationModule.Name())
 
 	userModule := user.NewModule(user.ModuleParams{

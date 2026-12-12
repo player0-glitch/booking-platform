@@ -12,15 +12,15 @@ const (
 	PermissionRoleGrant  PermissionKey = "roles.grant"
 
 	PermissionOrganisationRead   PermissionKey = "organisations.read"
-	PermissionOrganisationManage PermissionKey = "organizations.manage"
+	PermissionOrganisationManage PermissionKey = "organisations.manage"
 
 	PermissionBookingCreate  PermissionKey = "bookings.create"
 	PermissionBookingManage  PermissionKey = "bookings.manage"
 	PermissionBookingReadOwn PermissionKey = "bookings.read.own"
 
 	PermissionServiceRead   PermissionKey = "services.read"
-	PermissionServiceManage PermissionKey = "bookings.manage"
+	PermissionServiceManage PermissionKey = "services.manage"
 
 	PermissionOrganisationInventoryManage PermissionKey = "organisations.inventory.manage"
-	PermissionOrganisationUserManage      PermissionKey = "organisations.user.manage"
+	PermissionOrganisationUserManage      PermissionKey = "organisations.users.manage"
 )

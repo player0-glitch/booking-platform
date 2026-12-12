@@ -58,10 +58,14 @@ func (s *Service) GrantRole(
 		return nil, ErrInvalidGrant
 	}
 
+	if input.OrganisationID != nil && *input.OrganisationID == uuid.Nil {
+		return nil, ErrInvalidGrant
+	}
+
 	isAllowed, err := s.repo.HasPermissions(
 		ctx,
-		input.UserID,
-		"role.grants",
+		input.ActorID,
+		"role.grant",
 		input.OrganisationID,
 	)
 	if err != nil {
@@ -89,7 +93,7 @@ func (s *Service) GrantRole(
 		grant := RoleGrant{
 			UserID:         input.UserID,
 			RoleID:         input.RoleID,
-			OrganisationID: *input.OrganisationID,
+			OrganisationID: input.OrganisationID,
 			GrantedBy:      input.ActorID,
 			ExpiresAt:      input.ExpiresAt,
 		}
@@ -107,7 +111,7 @@ func (s *Service) RevokeRole(ctx context.Context, actorID, grantID uuid.UUID) er
 	if err != nil {
 		return ErrGrantNotFound
 	}
-	isAllowed, err := s.repo.HasPermissions(ctx, actorID, "roles.grant", &grant.OrganisationID)
+	isAllowed, err := s.repo.HasPermissions(ctx, actorID, "roles.grant", grant.OrganisationID)
 	if err != nil {
 		return err
 	}

@@ -17,7 +17,7 @@ type role struct {
 	isSystem    bool
 }
 type permission struct {
-	permissionKey string
+	permissionKey authorisation.PermissionKey
 	description   string
 }
 
@@ -60,20 +60,21 @@ var roles = []role{
 }
 
 var permissions = []permission{
-	{"users.read", "Read user records"},
-	{"users.manage", "Create and manage user records"},
-	{"roles.read", "Read role definitions"},
-	{"roles.manage", "Create and update role definitions"},
-	{"roles.grant", "Grant and revoke roles"},
-	{"organizations.read", "Read organization data"},
-	{"organizations.manage", "Manage organization data"},
-	{"bookings.create", "Create bookings"},
-	{"bookings.read.own", "Read own bookings"},
-	{"bookings.manage", "Manage bookings within an authorized scope"},
-	{"services.read", "Read bookable services"},
-	{"services.manage", "Manage services and availability"},
-	{"organisations.inventory.manage", "Can manage their organisation's resources and inventory"},
-	{"organisations.user.manage", "Can manage their organisation's users"},
+	{authorisation.PermissionUserRead, "Read user records"},
+	{authorisation.PermissionUserManage, "Create and manage user records"},
+	{authorisation.PermissionRoleRead, "Read role definitions"},
+	{authorisation.PermissionRoleManage, "Create and update role definitions"},
+	{authorisation.PermissionRoleGrant, "Grant and revoke roles"},
+	{authorisation.PermissionOrganisationRead, "Read organization data"},
+	{authorisation.PermissionOrganisationManage, "Manage organization data"},
+	{authorisation.PermissionBookingCreate, "Create bookings"},
+	{authorisation.PermissionBookingReadOwn, "Read own bookings"},
+	{authorisation.PermissionBookingManage, "Manage bookings within an authorized scope"},
+	{authorisation.PermissionServiceRead, "Read bookable services"},
+	{authorisation.PermissionServiceManage, "Manage services and availability"},
+	{authorisation.PermissionOrganisationInventoryManage,
+		"Can manage their organisation's resources and inventory"},
+	{authorisation.PermissionOrganisationUserManage, "Can manage their organisation's users"},
 }
 
 func (s *Seeder) seedRoles(ctx context.Context) error {
@@ -92,6 +93,21 @@ func (s *Seeder) seedRoles(ctx context.Context) error {
 	}).Create(rolesToInsert).Error; err != nil {
 		return err
 	}
+	/*
+		Roles are inserted with explicit primary keys (we dont necessarily use them
+		anymore). We index using role keys
+		Sync the seeded roles' ID
+	*/
+	queryResult := s.DB.WithContext(ctx).
+		Exec(`
+			SELECT setval(pg_get_serial_sequence('roles','id'),
+			COALESCE(MAX(id),1),
+			MAX(id) IS NOT NULL)
+			FROM roles`)
+	if queryResult.Error != nil {
+		return queryResult.Error
+	}
+
 	return nil
 }
 
@@ -155,26 +171,26 @@ func (s *Seeder) seedRolePermissions(ctx context.Context) error {
 	ON CONFLICT DO NOTHING;
 	`
 	adminKey := []any{
-		"organizations.read",
-		"organizations.manage",
-		"bookings.read.own",
-		"bookings.create",
-		"bookings.manage",
-		"services.read",
-		"services.manage",
-	}
-
-	orgAdminKey := []any{
-		"organisations.inventory.manage",
-		"organisations.user.manage",
+		authorisation.PermissionOrganisationRead,
+		authorisation.PermissionOrganisationManage,
+		authorisation.PermissionBookingReadOwn,
+		authorisation.PermissionBookingCreate,
+		authorisation.PermissionBookingManage,
+		authorisation.PermissionServiceRead,
+		authorisation.PermissionServiceManage,
 	}
 
 	staffKey := []any{
-		"bookings.create",
-		"services.manage",
-		"bookings.manage",
-		"bookings.read.own",
-		"services.read",
+		authorisation.PermissionBookingCreate,
+		authorisation.PermissionBookingManage,
+		authorisation.PermissionBookingReadOwn,
+		authorisation.PermissionServiceManage,
+		authorisation.PermissionServiceRead,
+	}
+
+	orgAdminKey := []any{
+		authorisation.PermissionOrganisationInventoryManage,
+		authorisation.PermissionOrganisationUserManage,
 	}
 	var args []any
 
@@ -183,12 +199,18 @@ func (s *Seeder) seedRolePermissions(ctx context.Context) error {
 	args = append(args, staffKey...)
 
 	// Bulk insert in a transaction
-	return s.Trx.Transaction(ctx, func(txCtx context.Context) error {
+	/*return s.Trx.Transaction(ctx, func(txCtx context.Context) error {
 		db := database.DBFromTransaction(txCtx, s.DB)
 		if err := db.Exec(query, args...).Error; err != nil {
 			// Triggers a rollback
 			return err
 		}
 		return nil // automatically commit when done
-	})
+	})*/
+	db := database.DBFromTransaction(ctx, s.DB)
+	txErr := db.Exec(query, args...).Error
+	if txErr != nil {
+		return txErr
+	}
+	return nil
 }

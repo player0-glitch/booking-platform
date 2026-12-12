@@ -22,8 +22,8 @@ func (Role) TableName() string {
 }
 
 type Permission struct {
-	ID            int32  `gorm:"primaryKey"`
-	PermissionKey string `gorm:"size:120;not null"`
+	ID            int32         `gorm:"primaryKey"`
+	PermissionKey PermissionKey `gorm:"size:120;not null"`
 	Description   string
 	CreatedAt     time.Time
 	UpdatedAt     time.Time
@@ -31,7 +31,7 @@ type Permission struct {
 }
 
 func (Permission) TableName() string {
-	return "Permissions"
+	return "permissions"
 }
 
 type RolePermissions struct {
@@ -45,11 +45,11 @@ func (RolePermissions) TableName() string {
 }
 
 type RoleGrant struct {
-	ID             uuid.UUID `gorm:"type:uuid;primaryKey"`
-	UserID         uuid.UUID `gorm:"type:uuid;foreignKey"`
-	OrganisationID uuid.UUID `gorm:"type:uuid;foreignKey"`
-	RoleID         int32     `gorm:"foreignKey"`
-	GrantedBy      uuid.UUID `gorm:"type:uuid;foreignKey"`
+	ID             uuid.UUID  `gorm:"type:uuid;primaryKey"`
+	UserID         uuid.UUID  `gorm:"type:uuid;foreignKey"`
+	OrganisationID *uuid.UUID `gorm:"type:uuid;foreignKey"`
+	RoleID         int32      `gorm:"foreignKey"`
+	GrantedBy      uuid.UUID  `gorm:"type:uuid;foreignKey"`
 	ExpiresAt      *time.Time
 	RevokedAt      *time.Time
 	CreatedAt      time.Time

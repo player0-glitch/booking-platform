@@ -49,11 +49,21 @@ func (s *Service) CreateNewToken(userID uuid.UUID) (string, error) {
 func (s *Service) ValidateToken(tokenString string) (*claims.Claims, error) {
 	token, err := jwt.ParseWithClaims(tokenString,
 		&claims.Claims{}, func(token *jwt.Token) (any, error) {
-			if _, ok := token.Method.(*jwt.SigningMethodHMAC); !ok {
+			//we want to make sure we're using the same siging method
+			//used when we created this token
+			hmacMethod, ok := token.Method.(*jwt.SigningMethodHMAC)
+			if !ok || hmacMethod != jwt.SigningMethodHS256 {
 				return nil, ErrInvalidToken
 			}
+
+			//make sure the token is not empty
+			if len(s.jwtSecret) == 0 {
+				return nil, ErrInvalidToken
+			}
+
 			return s.jwtSecret, nil
-		})
+		}, jwt.WithValidMethods([]string{jwt.SigningMethodHS256.Alg()}),
+	)
 
 	if err != nil || !token.Valid {
 		if errors.Is(err, jwt.ErrTokenExpired) {

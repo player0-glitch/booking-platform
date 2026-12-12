@@ -2,6 +2,7 @@ package authentication
 
 import (
 	"booking-platform/internal/database"
+	"booking-platform/internal/sessions"
 
 	chi "github.com/go-chi/chi/v5"
 	"gorm.io/gorm"
@@ -21,8 +22,10 @@ type Module struct {
 type ModuleParams struct {
 	DB                  *gorm.DB
 	UserReaderInterface UserReaderInterface
-	HandlerStoreManager handlerSessionInterface
-	JWTGenerator        JwtTokenGenerator
+	// HandlerStoreManager handlerSessionInterface
+	SessionManager    *sessions.Manager
+	JWTGenerator      jwtTokenGenerator
+	JwtTokenValidator jwtTokenValidator
 }
 
 func (m *Module) Name() string {
@@ -42,9 +45,14 @@ func NewModule(params ModuleParams) *Module {
 		trx)
 
 	// Lastly Create the AppMiddleware
+	middleware := NewAuthenticationMiddleware(
+		params.SessionManager,
+		params.JwtTokenValidator)
+
 	return &Module{
-		service: svc,
-		handler: NewHandler(svc, params.HandlerStoreManager),
+		service:    svc,
+		handler:    NewHandler(svc, params.SessionManager),
+		Middleware: middleware,
 	}
 }
 

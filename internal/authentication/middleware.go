@@ -10,20 +10,20 @@ import (
 	"booking-platform/internal/sessions"
 )
 
-type JwtTokenValidator interface {
+type jwtTokenValidator interface {
 	ValidateToken(tokenString string) (*claims.Claims, error)
 }
 
 type AuthenticationMiddleware struct {
 	// this is not from gorilla, it's a wrapper
-	sess   *sessions.Manager
-	tokens JwtTokenValidator
+	sess           *sessions.Manager
+	tokenValidator jwtTokenValidator
 }
 
-func NewAuthenticationMiddleware(session *sessions.Manager, token JwtTokenValidator) *AuthenticationMiddleware {
+func NewAuthenticationMiddleware(session *sessions.Manager, tokenValidator jwtTokenValidator) *AuthenticationMiddleware {
 	return &AuthenticationMiddleware{
-		sess:   session,
-		tokens: token,
+		sess:           session,
+		tokenValidator: tokenValidator,
 	}
 }
 
@@ -36,7 +36,7 @@ func (m *AuthenticationMiddleware) RequiresAuthentication(next http.Handler) htt
 			return
 		}
 
-		userClaims, err := m.tokens.ValidateToken(token)
+		userClaims, err := m.tokenValidator.ValidateToken(token)
 		if err != nil {
 			http.Error(w, "invalid or expired session", http.StatusUnauthorized)
 			return

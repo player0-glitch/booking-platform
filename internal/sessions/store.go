@@ -52,7 +52,9 @@ func (s *SessionStore) New(
 	name string,
 ) (*gorillaSessions.Session, error) {
 	session := gorillaSessions.NewSession(s, name)
-	session.Options = s.Options
+	//clone the options to the new session
+	options := *s.Options
+	session.Options = &options
 	session.IsNew = true
 	session.Values = make(map[any]any)
 	return session, nil
@@ -107,18 +109,20 @@ func (s *SessionStore) Save(
 		session.ID = id.String()
 	}
 	record := AppSession{
-		base:      core.Base{ID: id},
+		Base:      core.Base{ID: id},
 		Data:      data,
 		ExpiresAt: time.Now().Add(time.Duration(session.Options.MaxAge) * time.Second),
 	}
+
 	err = s.db.WithContext(r.Context()).Clauses(clause.OnConflict{
 		Columns: []clause.Column{{Name: "id"}},
 		DoUpdates: clause.Assignments(map[string]any{
 			"data":       record.Data,
 			"expires_at": record.ExpiresAt,
-			"updated_at": record.base.UpdatedAt,
+			/*might have o investigate how this gets assigned*/ "updated_at": record.Base.UpdatedAt,
 		}),
 	}).Create(&record).Error
+
 	if err != nil {
 		return fmt.Errorf("persisting state failed: %v", err)
 	}
@@ -165,16 +169,19 @@ func (s *SessionStore) load(
 	err = s.db.WithContext(r.Context()).
 		Where("id = ? AND expires_at > CURRENT_TIMESTAMP", &sessionID).
 		Take(&record).Error
+
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return session, nil
 		}
 		return nil, err
 	}
+
 	var vals map[string]any
 	if err := json.Unmarshal(record.Data, &vals); err != nil {
 		return nil, err
 	}
+
 	session.Values = make(map[any]any, len(vals))
 	for k, v := range vals {
 		session.Values[k] = v
@@ -182,6 +189,60 @@ func (s *SessionStore) load(
 
 	session.ID = id
 	session.IsNew = false
-	session.Options = s.Options
+	//clone the store options to the new session
+	options := *s.Options
+	session.Options = &options
+	return session, nil
+}
+
+func (s *SessionStore) rotate(
+	w http.ResponseWriter,
+	r *http.Request,
+	oldID uuid.UUID,
+	name string,
+	data json.RawMessage,
+) (*gorillaSessions.Session, error) {
+	newID := uuid.New()
+	options := *s.Options
+	expiresAt := time.Now().Add(time.Duration(options.MaxAge) * time.Second)
+
+	//Encode data before transaction so encoding leaves current session intact
+	encoded, err := securecookie.EncodeMulti(name, newID.String(), s.codecs...)
+	if err != nil {
+		return nil, fmt.Errorf("encode replacement session cookie failed: %w", err)
+	}
+
+	err = s.db.WithContext(r.Context()).Transaction(func(tx *gorm.DB) error {
+		//operation to remove current session
+		if oldID != uuid.Nil {
+			//oldID->current session we're replacing
+			result := tx.Delete(&AppSession{}, "id = ? ", oldID)
+			if result.Error != nil {
+				return result.Error
+			}
+
+			if result.RowsAffected != 1 {
+				return ErrSessionNotFound
+			}
+		}
+		//generate new session to replace current
+		newSession := AppSession{
+			Base:      core.Base{ID: newID},
+			Data:      data,
+			ExpiresAt: expiresAt,
+		}
+		return tx.Create(&newSession).Error
+	})
+
+	if err != nil {
+		return nil, err
+	}
+	session := gorillaSessions.NewSession(s, name)
+	session.ID = newID.String()
+	session.Options = &options
+	session.IsNew = true
+	session.Values = make(map[any]any)
+
+	http.SetCookie(w, gorillaSessions.NewCookie(name, encoded, &options))
 	return session, nil
 }

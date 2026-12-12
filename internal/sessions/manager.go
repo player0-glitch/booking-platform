@@ -1,9 +1,11 @@
 package sessions
 
 import (
+	"encoding/json"
 	"errors"
 	"net/http"
 
+	"github.com/google/uuid"
 	gorillaSessions "github.com/gorilla/sessions"
 )
 
@@ -21,11 +23,12 @@ const (
 )
 
 type Manager struct {
-	store gorillaSessions.Store
+	// store gorillaSessions.Store
+	store *SessionStore
 	name  string
 }
 
-func NewManager(store gorillaSessions.Store, name string) *Manager {
+func NewManager(store *SessionStore /*gorillaSessions.Store*/, name string) *Manager {
 	return &Manager{
 		store: store,
 		name:  name,
@@ -115,33 +118,22 @@ func (m *Manager) Save(
 func (m *Manager) Rotate(
 	w http.ResponseWriter,
 	r *http.Request,
+	// data json.RawMessage,
+	data string,
 ) (*gorillaSessions.Session, error) {
 	oldSess, err := m.Get(r)
 	if err != nil {
 		return nil, err
 	}
 
-	//Preserve the existing sessino values
-	values := make(map[any]any, len(oldSess.Values))
-	for k, v := range oldSess.Values {
-		values[k] = v
-	}
-
-	//invalidate the old session (move this operation to DB at some point)
-	oldSess.Options.MaxAge = -1
-
-	if err := m.store.Save(r, w, oldSess); err != nil {
-		return nil, err
-	}
-
-	//immediately create a new session
-	newSess, err := m.store.New(r, m.name)
+	id, err := uuid.Parse(oldSess.ID)
 	if err != nil {
 		return nil, err
 	}
-
-	newSess.Values = oldSess.Values
-	newSess.IsNew = true
+	newSess, err := m.store.rotate(w, r, id, m.name, json.RawMessage(data))
+	if err != nil {
+		return nil, err
+	}
 
 	return newSess, nil
 }
