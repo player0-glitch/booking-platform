@@ -43,3 +43,5 @@ storage/*.sqlite-wal
 
 # MISC 
 dump.rdb
+engineering-audit.html
+AGENTS.md
