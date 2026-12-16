@@ -87,7 +87,7 @@ func main() {
 		database.NewGormTransactor(databaseContext.DB()),
 	)
 	sessStoreManager := sessions.NewManager(sess, "booking_app_sess")
-	sessMiddleware := sessions.NewSessionMiddleware(sessStoreManager)
+	sessionMiddleware := sessions.NewSessionMiddleware(sessStoreManager)
 
 	fmt.Println("Registering Modules")
 
@@ -102,15 +102,17 @@ func main() {
 	fmt.Printf("Registered Module 1 as %s\n", authenticationModule.Name())
 
 	userModule := user.NewModule(user.ModuleParams{
-		DB:            databaseContext.DB(),
-		Authorisation: authenticationModule.Middleware,
-		Anonymous:     sessMiddleware,
+		DB:             databaseContext.DB(),
+		Authentication: authenticationModule.Middleware,
+		Anonymous:      sessionMiddleware,
 	})
 	fmt.Printf("Registered  Module 2 as %s\n", userModule.Name())
 
 	bookingModule := booking.NewModule(booking.ModuleParams{
-		DB:         databaseContext.DB(),
-		Transactor: database.NewGormTransactor(databaseContext.DB()),
+		DB:                  databaseContext.DB(),
+		Transactor:          database.NewGormTransactor(databaseContext.DB()),
+		AuthMiddleware:      authenticationModule.Middleware,
+		AnonymousMiddleware: sessionMiddleware,
 	})
 	fmt.Printf("Registered Module 3 %s\n", bookingModule.Name())
 

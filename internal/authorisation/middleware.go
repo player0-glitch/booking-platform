@@ -1,6 +1,7 @@
 package authorisation
 
 import (
+	"booking-platform/internal/core"
 	"booking-platform/internal/jwt"
 	"fmt"
 	"net/http"
@@ -19,11 +20,22 @@ func NewAuthorisationMiddleware(service *Service) *AuthorisationMiddleware {
 	}
 }
 
+// RequirePermission applies RBAC using permission policies. Permission policies are scoped
+// to either be global or organisation scoped
 func (m *AuthorisationMiddleware) RequirePermission(
-	permission PermissionKey,
-	/*implies we're getting the org ID from the request*/
-	organisationID func(*http.Request) (*uuid.UUID, error),
+	permission core.PermissionKey,
+	scope ...func(*http.Request) (*uuid.UUID, error),
 ) func(http.Handler) http.Handler {
+	//default behavior is getting the organisation ID from the request URL
+	//perhaps put it in the body
+	resolver := organisationIDFromURL
+	if len(scope) > 1 {
+		panic("RequirePermission accepts at most 1 scope resolver")
+	}
+	if len(scope) == 1 && scope[0] != nil {
+		resolver = scope[0]
+	}
+
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 
@@ -32,13 +44,11 @@ func (m *AuthorisationMiddleware) RequirePermission(
 				http.Error(w, "unauthorised", http.StatusUnauthorized)
 				return
 			}
-
-			orgID, err := organisationID(r)
+			orgID, err := resolver(r)
 			if err != nil {
 				http.Error(w, "invalid organisation", http.StatusBadRequest)
 				return
 			}
-
 			allowed, err := m.svc.HasPermissions(r.Context(), userClaim.UserID, orgID, permission)
 			if err != nil {
 				http.Error(w, "unable to verify permission", http.StatusInternalServerError)
@@ -54,8 +64,10 @@ func (m *AuthorisationMiddleware) RequirePermission(
 	}
 }
 
-func OrganisationIDFromURL(r *http.Request) (*uuid.UUID, error) {
+// TODO Retire this
+func organisationIDFromURL(r *http.Request) (*uuid.UUID, error) {
 	id := chi.URLParam(r, "organisationId")
+
 	if id == "" {
 		return nil, fmt.Errorf("organisation Id is required")
 	}

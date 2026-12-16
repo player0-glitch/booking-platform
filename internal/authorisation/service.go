@@ -5,6 +5,7 @@ import (
 	"errors"
 	"time"
 
+	"booking-platform/internal/core"
 	"booking-platform/internal/database"
 
 	"github.com/google/uuid"
@@ -42,7 +43,7 @@ func (s *Service) HasPermissions(
 	ctx context.Context,
 	userID uuid.UUID,
 	organisationID *uuid.UUID,
-	permission PermissionKey,
+	permission core.PermissionKey,
 ) (bool, error) {
 	return s.repo.HasPermissions(ctx, userID, string(permission), organisationID)
 }
@@ -65,7 +66,7 @@ func (s *Service) GrantRole(
 	isAllowed, err := s.repo.HasPermissions(
 		ctx,
 		input.ActorID,
-		"role.grant",
+		"roles.grant",
 		input.OrganisationID,
 	)
 	if err != nil {

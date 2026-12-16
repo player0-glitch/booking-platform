@@ -1,65 +1,67 @@
-// Package booking
+// Package booking is responsible for booking requests, booking occurences, approvals,
+// rescheduling, cancellaion and expiry
 package booking
 
 import (
-	"time"
-
 	"booking-platform/internal/core"
-
 	"github.com/google/uuid"
+	"time"
 )
 
-type allocationStatus string
-
-const (
-	allocationStatusHeld     allocationStatus = "held"
-	allocationStatusActive   allocationStatus = "active"
-	allocationStatusReleased allocationStatus = "released"
-)
-
-type BookingAllocationStatuss struct {
+// Belongs to a concrete booking where business must allocate resources
+type BookingAllocations struct {
 	core.Base
-	BookingID    uuid.UUID `gorm:"type:uuid;foreignKey"`
-	ResourceID   uuid.UUID `gorm:"type:uuid;foreignKey"`
+	BookingID  uuid.UUID  `gorm:"type:uuid;foreignKey"`
+	ResourceID *uuid.UUID `gorm:"type:uuid;foreignKey"`
+	ServiceID  uuid.UUID  `gorm:"type:uuid;foreignKey"`
+
 	BlockedFrom  time.Time
 	BlockedUntil time.Time
 	Exclusive    bool
 	Quantity     int `gorm:"default:1"`
-	Status       allocationStatus
+	Status       AllocationStatus
 }
 
-func (BookingAllocationStatuss) TableName() string {
+func (BookingAllocations) TableName() string {
 	return "booking_allocations"
 }
-
-type bookingStatus string
-
-const (
-	bookingPending   bookingStatus = "pending"
-	bookingConfirmed bookingStatus = "confirmed"
-	bookingDeclined  bookingStatus = "declined"
-	bookingCancelled bookingStatus = "cancelled"
-	bookingCompleted bookingStatus = "completed"
-	bookingNoShow    bookingStatus = "no show"
-	bookingExpired   bookingStatus = "expired"
-)
 
 type Bookings struct {
 	core.Base
 	OrganisationID  uuid.UUID `gorm:"type:uuid;foreignKey"`
 	CustomerID      uuid.UUID `gorm:"type:uuid;foreignKey"`
-	ServicedID      uuid.UUID `gorm:"type:uuid;foreignKey"`
+	ServiceID       uuid.UUID `gorm:"type:uuid;foreignKey"`
 	StartAt         time.Time
 	EndsAt          time.Time
 	Notes           string
-	DurationMinutes time.Duration
-	TotalPrice      int    `gorm:"type:int"`
+	DurationMinutes int
+	TotalPriceMinor int64  `gorm:"type:int"`
 	Currency        string `gorm:"type:char(3)"`
 	ExpiresAt       *time.Time
 	PartySize       int `gorm:"default:1"`
-	Status          bookingStatus
+	Status          BookingStatus
+	//Booking ID of original booking as this one was rescheduled
+	//this is to cleanly preserve history
+	RescheduledFromID *uuid.UUID `gorm:"type:uuid;index"`
 }
 
 func (Bookings) TableName() string {
 	return "bookings"
+}
+
+type BookingSeries struct {
+	core.Base
+	OrganisationID uuid.UUID `gorm:"type:uuid;index"`
+	CustomerID     uuid.UUID `gorm:"type:uuid;index"`
+	ServiceID      uuid.UUID `gorm:"type:uuid;index"`
+	Frequency      RecurrenceFrequency
+	Interval       int
+	RequestedCount *int
+	Timezone       string
+	StartsAt       time.Time
+	EndsAt         *time.Time
+}
+
+func (BookingSeries) TableName() string {
+	return "booking_series"
 }

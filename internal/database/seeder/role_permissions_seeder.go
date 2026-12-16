@@ -4,88 +4,77 @@ import (
 	"context"
 
 	"booking-platform/internal/authorisation"
+	"booking-platform/internal/core"
 	"booking-platform/internal/database"
 
 	"gorm.io/gorm/clause"
 )
 
 type role struct {
-	id          int32
+	id          core.RoleID
 	roleKey     string
 	roleName    string
 	description string
-	isSystem    bool
 }
+
 type permission struct {
-	permissionKey authorisation.PermissionKey
+	permissionKey core.PermissionKey
 	description   string
 }
 
 var roles = []role{
 	{
-		id:          1,
+		id:          core.RoleSuperAdminID,
 		roleName:    "Super Admin",
 		roleKey:     "super_admin",
 		description: "Platform-wide access",
-		isSystem:    true,
 	},
 	{
-		id:          2,
-		roleKey:     "admin",
+		// id:          2,
+		id:          core.RoleAdminID,
 		roleName:    "Admin",
-		description: "Admin access scoped",
-		isSystem:    true,
+		roleKey:     "admin",
+		description: "Admin, organisation access",
 	},
 	{
-		id:          3,
+		// id:          3,
+		id:          core.RoleStaffID,
 		roleKey:     "staff",
-		roleName:    "Staff Member",
-		description: "Staff Member platform access",
-		isSystem:    true,
+		roleName:    "Staff",
+		description: "Staff Member, organisation access",
 	},
 	{
-		id:          4,
-		roleKey:     "stylist",
-		roleName:    "Hair Stylist",
-		description: "Belongs to 1 organisation",
-		isSystem:    false,
-	},
-	{
-		id:          5,
-		roleKey:     "org_admin",
-		roleName:    "organisation admin",
-		description: "has dashboard  access to the organisation",
-		isSystem:    false,
+		// id:          4,
+		id:          core.RoleCustomerID,
+		roleKey:     "Customer",
+		roleName:    "customer",
+		description: "A generic customer",
 	},
 }
 
 var permissions = []permission{
-	{authorisation.PermissionUserRead, "Read user records"},
-	{authorisation.PermissionUserManage, "Create and manage user records"},
-	{authorisation.PermissionRoleRead, "Read role definitions"},
-	{authorisation.PermissionRoleManage, "Create and update role definitions"},
-	{authorisation.PermissionRoleGrant, "Grant and revoke roles"},
-	{authorisation.PermissionOrganisationRead, "Read organization data"},
-	{authorisation.PermissionOrganisationManage, "Manage organization data"},
-	{authorisation.PermissionBookingCreate, "Create bookings"},
-	{authorisation.PermissionBookingReadOwn, "Read own bookings"},
-	{authorisation.PermissionBookingManage, "Manage bookings within an authorized scope"},
-	{authorisation.PermissionServiceRead, "Read bookable services"},
-	{authorisation.PermissionServiceManage, "Manage services and availability"},
-	{authorisation.PermissionOrganisationInventoryManage,
-		"Can manage their organisation's resources and inventory"},
-	{authorisation.PermissionOrganisationUserManage, "Can manage their organisation's users"},
+	{core.PermissionPlatformManage, "Platform wide management"},
+	{core.PermissionRoleGrant, "Grant and revoke roles"},
+	{core.PermissionOrganisationRead, "Read organization data and user management"},
+	{core.PermissionOrganisationManage, "Manage organization data"},
+	{core.PermissionBookingCreate, "Create bookings"},
+	{core.PermissionBookingReadOwn, "Read own bookings"},
+	{core.PermissionBookingReadOrg, "Read bookings of an org"},
+	{core.PermissionBookingUpdateOwn, "Update own bookings for cancelling or rescheduling"},
+	{core.PermissionBookingManage, "Manage bookings within an authorized scope"},
+	{core.PermissionServiceRead, "Read bookable services"},
+	{core.PermissionServiceManage, "Manage services and availability"},
+	{core.PermissionStaffManage, "Manage staff data of an organisation"},
 }
 
 func (s *Seeder) seedRoles(ctx context.Context) error {
 	rolesToInsert := make([]authorisation.Role, len(roles))
 	for k, v := range roles {
 		rolesToInsert[k] = authorisation.Role{
-			ID:          v.id,
+			ID:          int(v.id),
 			RoleName:    v.roleName,
 			RoleKey:     v.roleKey,
 			Description: v.description,
-			IsSystem:    v.isSystem,
 		}
 	}
 	if err := s.DB.WithContext(ctx).Clauses(clause.OnConflict{
@@ -133,84 +122,32 @@ func (s *Seeder) seedRolePermissions(ctx context.Context) error {
 	// the database and GORM (so no need for the Object Relational Mapper). This is
 	// database administrative work
 
-	// Super Admin Gets All The Permissions
-	query := `
-	-- Super Admin gets all the permissions hence the Cross join
-	INSERT INTO role_permissions (role_id,permission_id)
-		SELECT r.id, p.id
-		FROM roles r
-		CROSS JOIN permissions p 
-		WHERE r.role_key = 'super_admin'
-
-		UNION ALL
-
-	-- Admin Key
-	--INSERT INTO role_permissions (role_id,permission_id)
-	SELECT r.id, p.id
-	FROM roles r
-	JOIN permissions p ON p.permission_key IN (?,?,?,?,?,?,?)
-	WHERE r.role_key = 'admin'
-	
-	UNION ALL
-
-	SELECT r.id, p.id
-	FROM roles r
-	JOIN permissions p ON p.permission_key IN (?,?)
-	WHERE r.role_key = 'org_admin'
-
-	UNION ALL 
-
-	-- Staff Key (could be employees in some businesses)
-	--INSERT INTO role_permissions (role_id,permission_id)
-	SELECT r.id, p.id
-	FROM roles r
-	JOIN permissions p ON p.permission_key IN (?,?,?,?,?)
-	WHERE r.role_key = 'staff'
-
-	-- Execute this only since on all Unions
-	ON CONFLICT DO NOTHING;
-	`
-	adminKey := []any{
-		authorisation.PermissionOrganisationRead,
-		authorisation.PermissionOrganisationManage,
-		authorisation.PermissionBookingReadOwn,
-		authorisation.PermissionBookingCreate,
-		authorisation.PermissionBookingManage,
-		authorisation.PermissionServiceRead,
-		authorisation.PermissionServiceManage,
-	}
-
-	staffKey := []any{
-		authorisation.PermissionBookingCreate,
-		authorisation.PermissionBookingManage,
-		authorisation.PermissionBookingReadOwn,
-		authorisation.PermissionServiceManage,
-		authorisation.PermissionServiceRead,
-	}
-
-	orgAdminKey := []any{
-		authorisation.PermissionOrganisationInventoryManage,
-		authorisation.PermissionOrganisationUserManage,
-	}
-	var args []any
-
-	args = append(args, adminKey...)
-	args = append(args, orgAdminKey...)
-	args = append(args, staffKey...)
-
-	// Bulk insert in a transaction
-	/*return s.Trx.Transaction(ctx, func(txCtx context.Context) error {
-		db := database.DBFromTransaction(txCtx, s.DB)
-		if err := db.Exec(query, args...).Error; err != nil {
-			// Triggers a rollback
+	var parsedRole = make([]core.Role, 0)
+	for i, role := range roles {
+		r, err := core.ParseRole(role.roleName)
+		if err != nil {
 			return err
 		}
-		return nil // automatically commit when done
-	})*/
-	db := database.DBFromTransaction(ctx, s.DB)
-	txErr := db.Exec(query, args...).Error
-	if txErr != nil {
-		return txErr
+		parsedRole[i] = r
 	}
+
+	db := database.DBFromTransaction(ctx, s.DB)
+
+	for _, r := range parsedRole {
+		query := `
+			INSERT INTO role_permissions (role_id,permission_id)
+			SELECT r.id, p.id 
+			FROM roles r
+			JOIN permissions p ON p.permission_key = ANY(%2::text[])
+			WHERE r.role_key = %1
+			ON CONFLICT DO NOTHING;
+		`
+		perms := core.EffectivePermissions(r)
+		txErr := db.Exec(query, perms).Error
+		if txErr != nil {
+			return txErr
+		}
+	}
+
 	return nil
 }

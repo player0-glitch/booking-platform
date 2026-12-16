@@ -23,7 +23,7 @@ func (m *SessionMiddleware) EnsureAnonymous(next http.Handler) http.Handler {
 			return
 		}
 		fmt.Printf("This is what is in the session right now: %+v\n", sess)
-		// Authenticated User (already exists that's how they logged in to be 'authenticated' duh)
+		// Authenticated User (already exists that's how they logged in to be 'authenticated')
 		if sess.Values[SessionType] != "anonymous" {
 			sess.Values[SessionType] = "anonymous"
 

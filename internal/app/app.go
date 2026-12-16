@@ -14,6 +14,7 @@ package app
 import (
 	"context"
 	"fmt"
+	"slices"
 
 	// unused import for swag AST to include these packages
 	_ "booking-platform/docs/swagger"
@@ -96,8 +97,8 @@ func (a *Application) Start(ctx context.Context) error {
 
 func (a *Application) Stop(ctx context.Context) error {
 	// stop modules like popping off of a stack
-	for i := len(a.Modules) - 1; i >= 0; i-- {
-		module := a.Modules[i]
+	for _, module := range slices.Backward(a.Modules) {
+
 		stopable, ok := module.(Stopable)
 		if !ok {
 			// module doesn't implement Start

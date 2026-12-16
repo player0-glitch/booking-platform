@@ -1,7 +1,6 @@
 package user /*provision guest*/
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"net/http"
@@ -12,21 +11,13 @@ import (
 	"github.com/google/uuid"
 )
 
-type UserServiceInterface interface {
-	CreateUser(ctx context.Context, name, lastName, email, password string) (*userRequest, error)
-	GetAll(ctx context.Context) ([]userRequest, error)
-	GetByID(ctx context.Context, id uuid.UUID) (*userRequest, error)
-	DeleteByID(ctx context.Context, id uuid.UUID) error
-	SoftDelete(ctx context.Context, id uuid.UUID) error
+type Handler struct {
+	svc *Service
 }
 
-type UserHandler struct {
-	userService UserServiceInterface
-}
-
-func NewUserController(userSvc UserServiceInterface) *UserHandler {
-	return &UserHandler{
-		userService: userSvc,
+func NewHandler(userService *Service) *Handler {
+	return &Handler{
+		svc: userService,
 	}
 }
 
@@ -37,7 +28,7 @@ func NewUserController(userSvc UserServiceInterface) *UserHandler {
 // @Success 	201
 // @Failure		403
 // @Router		/users	[post]
-func (h *UserHandler) Create(w http.ResponseWriter, r *http.Request) {
+func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 	var req createUserRequest
 	// parse the json request
 	if errJSONDecoder = json.Reader(r, &req); errJSONDecoder != nil {
@@ -50,7 +41,7 @@ func (h *UserHandler) Create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	user, errSvc := h.userService.CreateUser(r.Context(), req.FirstName, req.LastName, req.Email, req.Password)
+	user, errSvc := h.svc.CreateUser(r.Context(), req.FirstName, req.LastName, req.Email, req.Password)
 
 	if errSvc != nil {
 		json.InternalErrorHandler(w, errors.New("failed to create user"))
@@ -65,8 +56,8 @@ func (h *UserHandler) Create(w http.ResponseWriter, r *http.Request) {
 // @Success 	200
 // @Failure		403
 // @Router		/users/all	[get]
-func (h *UserHandler) GetAll(w http.ResponseWriter, r *http.Request) {
-	users, err := h.userService.GetAll(r.Context())
+func (h *Handler) GetAll(w http.ResponseWriter, r *http.Request) {
+	users, err := h.svc.GetAll(r.Context())
 	if err != nil {
 		json.RequestErrorHandler(w, errors.New("server failed to get all users"))
 		return
@@ -88,7 +79,7 @@ func (h *UserHandler) GetAll(w http.ResponseWriter, r *http.Request) {
 // @Failure		403
 // @Failure		404
 // @Router		/users/{id}	[get]
-func (c *UserHandler) GetByID(w http.ResponseWriter, r *http.Request) {
+func (h *Handler) GetByID(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 	userID, errParse := uuid.Parse(id)
 
@@ -97,7 +88,7 @@ func (c *UserHandler) GetByID(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	user, errSvc := c.userService.GetByID(r.Context(), userID)
+	user, errSvc := h.svc.GetByID(r.Context(), userID)
 
 	if errSvc != nil {
 		json.WriteError(w, http.StatusNotFound,
@@ -118,7 +109,7 @@ func (c *UserHandler) GetByID(w http.ResponseWriter, r *http.Request) {
 // @Failure		403
 // @Failure 	404
 // @Router		/users/{id}	[delete]
-func (c *UserHandler) DeleteByID(w http.ResponseWriter, r *http.Request) {
+func (h *Handler) DeleteByID(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 	fmt.Printf("Id before parse: %s\n", id)
 	userID, errParse := uuid.Parse(id)
@@ -128,7 +119,7 @@ func (c *UserHandler) DeleteByID(w http.ResponseWriter, r *http.Request) {
 		json.WriteError(w, http.StatusBadRequest, "invalid request, Check user id "+errParse.Error())
 		return
 	}
-	err := c.userService.DeleteByID(r.Context(), userID)
+	err := h.svc.DeleteByID(r.Context(), userID)
 	if err != nil {
 		json.WriteError(w, http.StatusNotFound, "User Not found")
 		return
@@ -146,7 +137,7 @@ func (c *UserHandler) DeleteByID(w http.ResponseWriter, r *http.Request) {
 // @Failure		403
 // @Failure 	404
 // @Router		/users/{id}/soft	[delete]
-func (c *UserHandler) SoftDeleteByID(w http.ResponseWriter, r *http.Request) {
+func (h *Handler) SoftDeleteByID(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 	userID, errParse := uuid.Parse(id)
 
@@ -154,7 +145,7 @@ func (c *UserHandler) SoftDeleteByID(w http.ResponseWriter, r *http.Request) {
 		json.WriteError(w, http.StatusBadRequest, "invalid request, Check user id")
 		return
 	}
-	err := c.userService.SoftDelete(r.Context(), userID)
+	err := h.svc.SoftDelete(r.Context(), userID)
 	if err != nil {
 		json.WriteError(w, http.StatusNotFound, "User Not found")
 		return

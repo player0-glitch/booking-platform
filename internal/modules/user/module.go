@@ -2,38 +2,45 @@
 package user
 
 import (
+	"booking-platform/internal/core"
 	"net/http"
 
 	chi "github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
 
-type (
-	Middleware                       func(http.Handler) http.Handler
-	authenticatorMiddlewareInterface interface {
-		RequiresAuthentication(next http.Handler) http.Handler
-	}
-)
+type RBACMiddleware interface {
+	RequirePermission(permission core.PermissionKey,
+		scopeResolver ...func(*http.Request) (*uuid.UUID, error),
+	) func(http.Handler) http.Handler
+}
 
-type anonymousMiddlewareInterface interface {
+type authNMiddleware interface {
+	RequiresAuthentication(next http.Handler) http.Handler
+}
+
+type anonymousMiddleware interface {
 	EnsureAnonymous(next http.Handler) http.Handler
 }
 
 // ModuleParams externel dependencies (like from the core app) needed by
-// this modulei
+// this module
 type ModuleParams struct {
-	DB            *gorm.DB
-	Authorisation authenticatorMiddlewareInterface
-	Anonymous     anonymousMiddlewareInterface
+	DB             *gorm.DB
+	Authentication authNMiddleware
+	Authorisation  RBACMiddleware
+	Anonymous      anonymousMiddleware
 }
 
 type Module struct {
-	userService UserServiceInterface
-	userHandler *UserHandler
+	service *Service
+	handler *Handler
 
-	// Authorise *Middleware
-	Authorise authenticatorMiddlewareInterface
-	Sess      anonymousMiddlewareInterface
+	// Authenticate *Middleware
+	authenticate  authNMiddleware
+	authorisation RBACMiddleware
+	anonymous     anonymousMiddleware
 }
 
 // Name Implement the applications's Module interface
@@ -44,41 +51,43 @@ func (m *Module) Name() string {
 func NewModule(params ModuleParams) *Module {
 	// register repos
 	userRepo := NewUserRepo(params.DB)
-	// register services. Our service takes in a hard copy
-	// for sustainablility. Just point to the Implementation of choice
-	userService := NewUserService(*userRepo)
+	userService := NewService(userRepo)
 	// Controller Handler Same thing
-	userHandler := NewUserController(userService)
+	handler := NewHandler(userService)
 
 	// Return the module to be plugged in
 	return &Module{
-		userService: userService,
-		userHandler: userHandler,
-		Authorise:   params.Authorisation,
-		Sess:        params.Anonymous,
+		service:       userService,
+		handler:       handler,
+		authenticate:  params.Authentication,
+		anonymous:     params.Anonymous,
+		authorisation: params.Authorisation,
 	}
 }
 
-func (m *Module) RegisterRoutes(r chi.Router) {
-	r.Route("/users", func(browse chi.Router) {
-		browse.Use(m.Sess.EnsureAnonymous) // Perhaps this should be public (no middlware)
-		browse.Get("/all", m.userHandler.GetAll)
-		browse.Post("/", m.userHandler.Create)
+func (m *Module) RegisterRoutes(router chi.Router) {
+	router.Route("/users", func(browse chi.Router) {
+		browse.Use(m.anonymous.EnsureAnonymous)
+		// browse.Get("/me", m.handler.Me)
+		browse.Post("/", m.handler.Create)
 
-		browse.Group(func(protected chi.Router) {
-			protected.Use(m.Authorise.RequiresAuthentication)
+		browse.Group(func(r chi.Router) {
+			r.Use(m.authenticate.RequiresAuthentication)
+			r.Use(m.anonymous.EnsureAnonymous)
 
-			// Define the roles required by these routes <MOVE THIS TO THE AppMiddleware
-			protected.Use(m.Sess.EnsureAnonymous)
-			protected.Get("/{id}", m.userHandler.GetByID)
+			r.Get("/{id}", m.handler.GetByID)
 		})
 
-		r.Group(func(protected chi.Router) {
-			protected.Use(m.Authorise.RequiresAuthentication)
+		router.Group(func(protected chi.Router) {
+			protected.Use(m.authenticate.RequiresAuthentication)
+			//permission policy applied
+			protected.With(m.authorisation.RequirePermission(
+				core.PermissionOrganisationManage,
+				core.GlobalScope))
 
-			protected.Use(m.Sess.EnsureAnonymous)
-			protected.Delete("/{id}", m.userHandler.DeleteByID)
-			protected.Delete("/{id}/soft", m.userHandler.SoftDeleteByID)
+			protected.Get("/all", m.handler.GetAll)
+			protected.Delete("/{id}", m.handler.DeleteByID)
+			protected.Delete("/{id}/soft", m.handler.SoftDeleteByID)
 		})
 	})
 }

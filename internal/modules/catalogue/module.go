@@ -8,6 +8,7 @@ import (
 )
 
 type Middleware func(http.Handler) http.Handler
+
 type MiddlewareInterface interface {
 	AuthMiddlware(next http.Handler) http.Handler
 	EnsureAnonymous(next http.Handler) http.Handler
@@ -40,6 +41,10 @@ func (m *Module) RegisterRoutes(r chi.Router) {
 		r.Group(func(protected chi.Router) {
 			protected.Use(m.authMiddleware)
 			protected.Post("/organisations", m.handler.CreateOrg)
+			// protected.Post("/organisations/{organisationID}/bookings/{bookingOD}/approve",
+			// 	m.handler.ApproveBooking)
+			// protected.Post("/organisations/{organisationID}/bookings/{bookingOD}/reject",
+			// 	m.handler.RejectBooking)
 		})
 		r.Group(func(public chi.Router) {
 

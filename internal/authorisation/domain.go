@@ -1,17 +1,18 @@
+// Package authorisation only deals with authenticated users or provision a 'Guest' or Anonymous Role/session
 package authorisation
 
 import (
+	"booking-platform/internal/core"
 	"time"
 
 	"github.com/google/uuid"
 )
 
 type Role struct {
-	ID          int32 `gorm:"primaryKey"`
+	ID          int `gorm:"primaryKey"`
 	RoleName    string
 	RoleKey     string `gorm:"size:50"`
 	Description string
-	IsSystem    bool
 	CreatedAt   time.Time
 	UpdatedAt   time.Time
 	DeletedAt   time.Time
@@ -22,8 +23,8 @@ func (Role) TableName() string {
 }
 
 type Permission struct {
-	ID            int32         `gorm:"primaryKey"`
-	PermissionKey PermissionKey `gorm:"size:120;not null"`
+	ID            int                `gorm:"primaryKey"`
+	PermissionKey core.PermissionKey `gorm:"size:120;not null"`
 	Description   string
 	CreatedAt     time.Time
 	UpdatedAt     time.Time

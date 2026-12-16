@@ -15,17 +15,17 @@ var (
 )
 
 // Concrete implementation of IUserService private to the user package
-type userService struct {
-	userRepo UserRepository
+type Service struct {
+	userRepo *UserRepository
 }
 
-func NewUserService(userRepository UserRepository) *userService {
-	return &userService{
+func NewService(userRepository *UserRepository) *Service {
+	return &Service{
 		userRepo: userRepository,
 	}
 }
 
-func (u *userService) CreateUser(ctx context.Context, name, lastName, email, password string) (*userRequest, error) {
+func (u *Service) CreateUser(ctx context.Context, name, lastName, email, password string) (*userRequest, error) {
 	passwordHash, err := hashPassword(password)
 	if err != nil {
 		return nil, fmt.Errorf("Password hashing failed: %w", err)
@@ -46,7 +46,7 @@ func (u *userService) CreateUser(ctx context.Context, name, lastName, email, pas
 	return &dto, nil
 }
 
-func (u *userService) GetByEmail(ctx context.Context,
+func (u *Service) GetByEmail(ctx context.Context,
 	email string,
 ) (*userRequest, error) {
 	user, err := u.userRepo.GetByEmail(ctx, email)
@@ -57,7 +57,7 @@ func (u *userService) GetByEmail(ctx context.Context,
 	return &dto, nil
 }
 
-func (u *userService) GetByID(ctx context.Context, id uuid.UUID) (*userRequest, error) {
+func (u *Service) GetByID(ctx context.Context, id uuid.UUID) (*userRequest, error) {
 	user, err := u.userRepo.GetByID(ctx, id)
 	if err != nil {
 		return nil, err
@@ -66,15 +66,15 @@ func (u *userService) GetByID(ctx context.Context, id uuid.UUID) (*userRequest, 
 	return &dto, nil
 }
 
-func (u *userService) DeleteByID(ctx context.Context, id uuid.UUID) error {
+func (u *Service) DeleteByID(ctx context.Context, id uuid.UUID) error {
 	return u.userRepo.DeleteByID(ctx, id)
 }
 
-func (s *userService) SoftDelete(ctx context.Context, id uuid.UUID) error {
+func (s *Service) SoftDelete(ctx context.Context, id uuid.UUID) error {
 	return s.userRepo.SoftDeleteByID(ctx, id)
 }
 
-func (s *userService) GetAll(ctx context.Context) ([]userRequest, error) {
+func (s *Service) GetAll(ctx context.Context) ([]userRequest, error) {
 	users, err := s.userRepo.GetAll(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("A User Model Array Couldn't Be formed: %v", err)
