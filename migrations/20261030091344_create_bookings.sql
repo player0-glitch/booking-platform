@@ -14,6 +14,7 @@ CREATE TABLE IF NOT EXISTS bookings(
     id UUID PRIMARY KEY DEFAULT uuidv7(),
     organisation_id UUID NOT NULL REFERENCES organisations (id),
     customer_id UUID NOT NULL REFERENCES customers(id),
+    series_id UUID REFERENCES booking_series(id),
     service_id UUID NOT NULL REFERENCES services(id),
     start_at TIMESTAMPTZ NOT NULL,
     ends_at TIMESTAMPTZ NOT NULL,
@@ -25,23 +26,23 @@ CREATE TABLE IF NOT EXISTS bookings(
     -- not every organisations will use all these
     status TEXT  NOT NULL 
         CHECK (status IN ('pending','confirmed','declined','cancelled',
-                'completed','no_show','expired')),
-    notes TEXT NOT NULL DEFAULT '',
+                'rescheduled','expired')),
+    notes TEXT,
     total_price_minor INT NOT NULL
         CHECK(total_price_minor >=0),
     currency CHAR(3) NOT NULL ,
-    version int NOT NULL DEFAULT 1 CHECK (version >= 1),
+    -- version int NOT NULL DEFAULT 1 CHECK (version >= 1),
     created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
     expires_at TIMESTAMPTZ,
-
 -- because time moves forward duh
     CONSTRAINT booking_time_order CHECK (ends_at> start_at)
 );
 CREATE INDEX IF NOT EXISTS  bookings_org_start_idx ON bookings (organisation_id,start_at);
-
 CREATE INDEX IF NOT EXISTS  bookings_customer_starts_idx ON bookings (customer_id,start_at);
+CREATE INDEX IF NOT EXISTS bookings_series_idx ON bookings (series_id);
 -- +goose Down
 DROP INDEX IF EXISTS bookings_org_start_idx ;
 DROP INDEX IF EXISTS bookings_customer_starts_idx;
+DROP INDEX IF EXISTS bookings_series_idx;
 DROP TABLE IF EXISTS bookings;

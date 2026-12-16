@@ -4,9 +4,6 @@ CREATE TABLE IF NOT EXISTS roles (
     role_key VARCHAR(50) NOT NULL UNIQUE,
     role_name TEXT,
     description TEXT,
--- if this is a system role then you have full access to app, otherwise
--- your role is tied to your organisation
-    is_system BOOLEAN NOT NULL DEFAULT FALSE,
     created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
     deleted_at TIMESTAMPTZ NULL

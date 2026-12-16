@@ -13,7 +13,7 @@ WHERE revoked_at IS NULL;
 
 -- +goose Down
 -- +goose StatementBegin
-ALTER TABLE app_sessions ADD COLUMN 
+ALTER TABLE app_sessions ADD COLUMN IF NOT EXISTS
 token_hash  BYTEA NOT NULL UNIQUE;
 
 DROP INDEX uq_active_role_grant_scope;

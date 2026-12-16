@@ -1,7 +1,7 @@
 -- +goose Up
 CREATE TABLE IF NOT EXISTS app_sessions(
     id UUID PRIMARY KEY DEFAULT uuidv7(),
-    token_hash BYTEA NOT NULL UNIQUE,
+    -- token_hash BYTEA NOT NULL UNIQUE,
     data JSONB NOT NULL DEFAULT '{}'::jsonb,
     expires_at TIMESTAMPTZ NOT NULL,
     claimed_by_user_id UUID REFERENCES users(id) ON DELETE SET NULL,

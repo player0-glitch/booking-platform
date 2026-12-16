@@ -41,14 +41,14 @@ CREATE TABLE IF NOT EXISTS booking_allocations(
 -- (cancelled/declined/expired) are history and never collidd.
 -- The constraint creates a GiST index that also speeds up "is this range free?" queries.
 --
-  CONSTRAINT booking_allocation_no_overlap 
-    EXCLUDE using gist(
-      resource_id WITH =,
-      tstzrange(blocked_from,blocked_until,'[)') WITH &&
-      )
-      WHERE (exclusive AND status IN ('held','active'))
-); 
-
+--   CONSTRAINT booking_allocation_no_overlap 
+--     EXCLUDE using gist(
+--       resource_id WITH =,
+--       tstzrange(blocked_from,blocked_until,'[)') WITH &&
+--       )
+--       WHERE (exclusive AND status IN ('held','active'))
+-- ); 
+--
 CREATE INDEX IF NOT EXISTS  booking_allocations_booking_idx ON booking_allocations (booking_id);
 -- +goose Down
 DROP INDEX IF EXISTS  booking_allocations_booking_idx;
