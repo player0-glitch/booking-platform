@@ -12,10 +12,12 @@ import (
 
 	"booking-platform/internal/app"
 	"booking-platform/internal/authentication"
+	"booking-platform/internal/authorisation"
 	"booking-platform/internal/core/adapters"
 	"booking-platform/internal/database"
 	"booking-platform/internal/database/seeder"
 	"booking-platform/internal/jwt"
+	"booking-platform/internal/middleware"
 	"booking-platform/internal/modules/booking"
 	"booking-platform/internal/modules/user"
 	"booking-platform/internal/server"
@@ -56,6 +58,7 @@ var (
 	jwtSecret       = os.Getenv("JWT_SECRET")
 	sessionHashKey  = os.Getenv("SESSION_KEY_SECRET")
 	sessionBlockKey = os.Getenv("SESSION_BLOCK_SECRET")
+	count           = 1
 )
 
 func main() {
@@ -86,35 +89,40 @@ func main() {
 		[]byte(sessionBlockKey),
 		database.NewGormTransactor(databaseContext.DB()),
 	)
-	sessStoreManager := sessions.NewManager(sess, "booking_app_sess")
-	sessionMiddleware := sessions.NewSessionMiddleware(sessStoreManager)
+	sessionManager := sessions.NewManager(sess, "booking_app_sess")
+	// sessionMiddleware := sessions.NewSessionMiddleware(sessionManager)
 
 	fmt.Println("Registering Modules")
 
-	authenticationModule := authentication.NewModule(authentication.ModuleParams{
+	authenticationModule := authentication.New(authentication.Params{
 		UserReaderInterface: fulfillAuthUserContract(databaseContext),
 		DB:                  databaseContext.DB(),
 		JWTGenerator:        jwtSvc,
-		JwtTokenValidator:   jwtSvc,
-		SessionManager:      sessStoreManager,
+		SessionManager:      sessionManager,
 	})
-
-	fmt.Printf("Registered Module 1 as %s\n", authenticationModule.Name())
+	authorisationModule := authorisation.New(authorisation.Params{})
+	middlewares := middleware.New(
+		middleware.NewAuthorisation(authorisationModule.Service),
+		middleware.NewAuthentication(jwtSvc, sessionManager),
+		middleware.NewSession(sessionManager),
+	)
+	fmt.Printf("Registered Module %d as %s\n", count, authenticationModule.Name())
 
 	userModule := user.NewModule(user.ModuleParams{
 		DB:             databaseContext.DB(),
-		Authentication: authenticationModule.Middleware,
-		Anonymous:      sessionMiddleware,
+		Authentication: middlewares.Authentication,
+		Anonymous:      middlewares.Session,
 	})
-	fmt.Printf("Registered  Module 2 as %s\n", userModule.Name())
+	fmt.Printf("Registered  Module %d as %s\n", count+1, userModule.Name())
 
 	bookingModule := booking.NewModule(booking.ModuleParams{
 		DB:                  databaseContext.DB(),
 		Transactor:          database.NewGormTransactor(databaseContext.DB()),
-		AuthMiddleware:      authenticationModule.Middleware,
-		AnonymousMiddleware: sessionMiddleware,
+		Authentication:      middlewares.Authentication,
+		Authorisation:       middlewares.Authorisation,
+		AnonymousMiddleware: middlewares.Session,
 	})
-	fmt.Printf("Registered Module 3 %s\n", bookingModule.Name())
+	fmt.Printf("Registered Module %d %s\n", count+1, bookingModule.Name())
 
 	// Run any seeder before the app starts
 	runSeeders(context.Background(), databaseContext)
@@ -136,7 +144,7 @@ func main() {
 	server := server.NewServer(server.Params{
 		Application: app,
 		Database:    databaseContext,
-		// Port:        8080,
+		Port:        8080,
 	})
 	// Create a done channel to signal when the shutdown is complete
 	done := make(chan bool, 1)

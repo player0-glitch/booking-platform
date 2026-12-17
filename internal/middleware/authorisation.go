@@ -1,8 +1,9 @@
-package authorisation
+package middleware
 
 import (
 	"booking-platform/internal/core"
 	"booking-platform/internal/jwt"
+	"context"
 	"fmt"
 	"net/http"
 
@@ -10,20 +11,24 @@ import (
 	"github.com/google/uuid"
 )
 
-type AuthorisationMiddleware struct {
-	svc *Service
+type PeremissionChecker interface {
+	HasPermissions(
+		ctx context.Context,
+		userID uuid.UUID,
+		organisationID *uuid.UUID,
+		permissionKey core.PermissionKey,
+	) (bool, error)
 }
 
-func NewAuthorisationMiddleware(service *Service) *AuthorisationMiddleware {
-	return &AuthorisationMiddleware{
-		svc: service,
-	}
+type Authorisation struct {
+	checker PeremissionChecker
 }
 
-// RequirePermission applies RBAC using permission policies. Permission policies are scoped
-// to either be global or organisation scoped
-func (m *AuthorisationMiddleware) RequirePermission(
-	permission core.PermissionKey,
+func NewAuthorisation(checker PeremissionChecker) *Authorisation {
+	return &Authorisation{checker: checker}
+}
+func (a *Authorisation) RequirePermission(
+	permissionKey core.PermissionKey,
 	scope ...func(*http.Request) (*uuid.UUID, error),
 ) func(http.Handler) http.Handler {
 	//default behavior is getting the organisation ID from the request URL
@@ -38,8 +43,7 @@ func (m *AuthorisationMiddleware) RequirePermission(
 
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-
-			userClaim, ok := jwt.ClaimsFromContext(r.Context())
+			c, ok := jwt.ClaimsFromContext(r.Context())
 			if !ok {
 				http.Error(w, "unauthorised", http.StatusUnauthorized)
 				return
@@ -49,12 +53,12 @@ func (m *AuthorisationMiddleware) RequirePermission(
 				http.Error(w, "invalid organisation", http.StatusBadRequest)
 				return
 			}
-			allowed, err := m.svc.HasPermissions(r.Context(), userClaim.UserID, orgID, permission)
+			allowed, err := a.checker.HasPermissions(r.Context(), c.UserID, orgID, permissionKey)
+
 			if err != nil {
 				http.Error(w, "unable to verify permission", http.StatusInternalServerError)
 				return
 			}
-
 			if !allowed {
 				http.Error(w, "forbidden", http.StatusForbidden)
 				return
@@ -64,7 +68,6 @@ func (m *AuthorisationMiddleware) RequirePermission(
 	}
 }
 
-// TODO Retire this
 func organisationIDFromURL(r *http.Request) (*uuid.UUID, error) {
 	id := chi.URLParam(r, "organisationId")
 

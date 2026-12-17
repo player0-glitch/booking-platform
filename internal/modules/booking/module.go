@@ -17,7 +17,7 @@ type RBACMiddleware interface {
 }
 
 type AuthenticationMiddleware interface {
-	RequiresAuthentication(next http.Handler) http.Handler
+	RequireAuthentication(next http.Handler) http.Handler
 }
 
 type AnonymousMiddleware interface {
@@ -27,9 +27,9 @@ type AnonymousMiddleware interface {
 type ModuleParams struct {
 	DB                  *gorm.DB
 	Transactor          database.TransactorInterface
-	AuthMiddleware      AuthenticationMiddleware
+	Authentication      AuthenticationMiddleware
 	AnonymousMiddleware AnonymousMiddleware
-	RBACMiddleware      RBACMiddleware
+	Authorisation       RBACMiddleware
 }
 
 type Module struct {
@@ -52,14 +52,14 @@ func NewModule(params ModuleParams) *Module {
 		repo:        repo,
 		svc:         svc,
 		anonymousMW: params.AnonymousMiddleware,
-		authorisor:  params.AuthMiddleware,
-		rbac:        params.RBACMiddleware,
+		authorisor:  params.Authentication,
+		rbac:        params.Authorisation,
 	}
 }
 
 func (m *Module) RegisterRoutes(bookings chi.Router) {
 	bookings.Route("/bookings", func(booking chi.Router) {
-		booking.Use(m.authorisor.RequiresAuthentication)
+		booking.Use(m.authorisor.RequireAuthentication)
 		//booking/mine -> booking.read.own
 		booking.Get("/mine", m.handler.GetMine)
 		booking.Patch("/{bookingID}/cancel", m.handler.Cancel)

@@ -8,31 +8,23 @@ import (
 	"gorm.io/gorm"
 )
 
-// var (
-// 	hashKeySecret  = os.Getenv("SESSION_KEY_SECRET")
-// 	blockKeySecret = os.Getenv("SESSION_BLOCK_SECRET")
-// 	jwtSecret      = os.Getenv("JWT_SECRET")
-// )
-
 type Module struct {
-	service    *Service
-	handler    *Handler
-	Middleware *AuthenticationMiddleware
+	service *Service
+	handler *Handler
 }
-type ModuleParams struct {
+
+type Params struct {
 	DB                  *gorm.DB
 	UserReaderInterface UserReaderInterface
-	// HandlerStoreManager handlerSessionInterface
-	SessionManager    *sessions.Manager
-	JWTGenerator      jwtTokenGenerator
-	JwtTokenValidator jwtTokenValidator
+	SessionManager      *sessions.Manager
+	JWTGenerator        jwtTokenGenerator
 }
 
 func (m *Module) Name() string {
 	return "Auth Module"
 }
 
-func NewModule(params ModuleParams) *Module {
+func New(params Params) *Module {
 	// Transactor for db transactions
 	trx := database.NewGormTransactor(params.DB)
 	// Password Repo Interface
@@ -44,22 +36,14 @@ func NewModule(params ModuleParams) *Module {
 		passwordRepo,
 		trx)
 
-	// Lastly Create the AppMiddleware
-	middleware := NewAuthenticationMiddleware(
-		params.SessionManager,
-		params.JwtTokenValidator)
-
 	return &Module{
-		service:    svc,
-		handler:    NewHandler(svc, params.SessionManager),
-		Middleware: middleware,
+		service: svc,
+		handler: NewHandler(svc, params.SessionManager),
 	}
 }
 
 func (m *Module) RegisterRoutes(r chi.Router) {
-	r.Route("/authentication", func(r chi.Router) {
-		// These endpoints should  be standalone
-		// They both are concerned about authentication but carry totaly different responsibilities
+	r.Route("/auth", func(r chi.Router) {
 		r.Post("/login", m.handler.Login)
 		r.Post("/logout", m.handler.Logout)
 

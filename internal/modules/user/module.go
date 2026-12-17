@@ -17,15 +17,13 @@ type RBACMiddleware interface {
 }
 
 type authNMiddleware interface {
-	RequiresAuthentication(next http.Handler) http.Handler
+	RequireAuthentication(next http.Handler) http.Handler
 }
 
 type anonymousMiddleware interface {
 	EnsureAnonymous(next http.Handler) http.Handler
 }
 
-// ModuleParams externel dependencies (like from the core app) needed by
-// this module
 type ModuleParams struct {
 	DB             *gorm.DB
 	Authentication authNMiddleware
@@ -71,15 +69,15 @@ func (m *Module) RegisterRoutes(router chi.Router) {
 		// browse.Get("/me", m.handler.Me)
 		browse.Post("/", m.handler.Create)
 
-		browse.Group(func(r chi.Router) {
-			r.Use(m.authenticate.RequiresAuthentication)
-			r.Use(m.anonymous.EnsureAnonymous)
+		// browse.Group(func(r chi.Router) {
+		// r.Use(m.authenticate.RequireAuthentication)
+		browse.Use(m.anonymous.EnsureAnonymous)
 
-			r.Get("/{id}", m.handler.GetByID)
-		})
+		browse.Get("/{id}", m.handler.GetByID)
+		// })
 
 		router.Group(func(protected chi.Router) {
-			protected.Use(m.authenticate.RequiresAuthentication)
+			protected.Use(m.authenticate.RequireAuthentication)
 			//permission policy applied
 			protected.With(m.authorisation.RequirePermission(
 				core.PermissionOrganisationManage,

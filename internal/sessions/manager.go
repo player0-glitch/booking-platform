@@ -83,7 +83,7 @@ func (m *Manager) Delete(
 }
 
 // GetToken Gets the JWT Token from session
-func (m *Manager) GetToken(r *http.Request) (string, error) {
+func (m *Manager) GetJwtToken(r *http.Request) (string, error) {
 	val, err := m.GetValue(r, JWTToken)
 	if err != nil {
 		return "", ErrKeyNotFound
